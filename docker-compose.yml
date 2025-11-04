@@ -1,0 +1,81 @@
+#version: '3.8'
+
+services:
+  # PostgreSQL Database
+  db:
+    image: postgres:15-alpine
+    container_name: ukt-erp-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ukt_admin
+      POSTGRES_PASSWORD: ukt_password_2025
+      POSTGRES_DB: ukt_erp_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./services/database/migrations:/docker-entrypoint-initdb.d
+    networks:
+      - ukt-network
+
+  # Backend API
+  api:
+    build:
+      context: ./apps/backend
+      dockerfile: Dockerfile
+    container_name: ukt-erp-api
+    restart: unless-stopped
+    depends_on:
+      - db
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://ukt_admin:ukt_password_2025@db:5432/ukt_erp_db
+      JWT_SECRET: your-secret-key-change-in-production
+      PORT: 3001
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./apps/backend:/app
+      - /app/node_modules
+    networks:
+      - ukt-network
+    command: npm run dev
+
+  # Frontend Web App
+  web:
+    build:
+      context: ./apps/frontend
+      dockerfile: Dockerfile
+    container_name: ukt-erp-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      REACT_APP_API_URL: http://localhost:3001
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./apps/frontend:/app
+      - /app/node_modules
+    networks:
+      - ukt-network
+    command: npm start
+
+  # Adminer - Database Admin Tool (Optional)
+  adminer:
+    image: adminer:latest
+    container_name: ukt-erp-adminer
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    networks:
+      - ukt-network
+    depends_on:
+      - db
+
+volumes:
+  db-data:
+
+networks:
+  ukt-network:
+    driver: bridge
